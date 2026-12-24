@@ -1,0 +1,6 @@
+{
+  "name": "LMCMarker",
+  "description": "Ứng dụng quét và chấm điểm phiếu trả lời trắc nghiệm 2025 (mã đề 4 số đen trắng) nhanh chóng qua camera điện thoại.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
