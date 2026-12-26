@@ -83,11 +83,14 @@ object ExportHelper {
         }
     }
 
-    suspend fun shareTemplatePdf(context: Context): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun shareTemplateFile(
+        context: Context,
+        template: com.example.omr.SheetTemplateType
+    ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             val dir = File(context.cacheDir, "exports").apply { mkdirs() }
-            val outFile = File(dir, "Phieu_TLTN_2025_4so_LMCMarker.pdf")
-            context.assets.open("phieu_tltn_2025.pdf").use { input ->
+            val outFile = File(dir, template.exportFileName)
+            context.assets.open(template.assetFileName).use { input ->
                 FileOutputStream(outFile).use { output ->
                     input.copyTo(output)
                 }
@@ -99,13 +102,13 @@ object ExportHelper {
             )
             withContext(Dispatchers.Main) {
                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                    type = "application/pdf"
+                    type = template.mimeType
                     putExtra(Intent.EXTRA_STREAM, uri)
-                    putExtra(Intent.EXTRA_SUBJECT, "Phiếu trả lời trắc nghiệm 2025 (Mã đề 4 số)")
+                    putExtra(Intent.EXTRA_SUBJECT, template.displayName)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 context.startActivity(
-                    Intent.createChooser(shareIntent, "Chia sẻ / In mẫu phiếu PDF")
+                    Intent.createChooser(shareIntent, "Chia sẻ / In ${template.shortName}")
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
             }

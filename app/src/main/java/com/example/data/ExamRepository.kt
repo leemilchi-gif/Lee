@@ -130,12 +130,13 @@ class ExamRepository(
         )
 
         var overlayPath: String? = null
-        val canonicalGray = scanOutput.canonicalGray
-        if (canonicalGray != null) {
+        val canonicalArgb = scanOutput.canonicalArgb
+        if (canonicalArgb != null) {
             val overlayBmp = OmrEngine.renderAnnotatedOverlay(
-                canonicalGray = canonicalGray,
+                canonicalArgb = canonicalArgb,
                 cw = scanOutput.canonicalWidth,
                 ch = scanOutput.canonicalHeight,
+                templateType = scanOutput.templateType,
                 graded = graded,
                 studentCode = data.studentCode,
                 examCode = resolvedCode,

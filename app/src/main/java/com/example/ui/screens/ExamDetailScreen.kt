@@ -67,7 +67,9 @@ import com.example.data.ExamEntity
 import com.example.data.JsonCodec
 import com.example.data.ScanResultEntity
 import com.example.omr.ScoringEngine
+import com.example.omr.SheetTemplateType
 import com.example.ui.components.ScoreDistributionChart
+import com.example.ui.components.TemplateSelectorRow
 import com.example.ui.theme.GradeCorrect
 import com.example.ui.theme.GradeWarning
 import com.example.ui.theme.GradeWrong
@@ -119,7 +121,7 @@ fun ExamDetailScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${exam.subject} · Thang ${ScoringEngine.formatScoreVi(exam.toScoringConfig().maxPossibleScore())} đ",
+                            text = "${exam.subject} · ${exam.getTemplateType().shortName} · Thang ${ScoringEngine.formatScoreVi(exam.toScoringConfig().maxPossibleScore())} đ",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -609,6 +611,7 @@ private fun ConfigTabContent(
 ) {
     var name by remember(exam) { mutableStateOf(exam.name) }
     var subject by remember(exam) { mutableStateOf(exam.subject) }
+    var selectedTemplate by remember(exam) { mutableStateOf(exam.getTemplateType()) }
     var p1Count by remember(exam) { mutableStateOf(exam.p1Count.toString()) }
     var p1Point by remember(exam) { mutableStateOf(exam.p1Point.toString()) }
     var p2Count by remember(exam) { mutableStateOf(exam.p2Count.toString()) }
@@ -631,6 +634,15 @@ private fun ConfigTabContent(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    Text(
+                        text = "Mẫu giấy thi",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    TemplateSelectorRow(
+                        selected = selectedTemplate,
+                        onSelect = { selectedTemplate = it }
+                    )
                     OutlinedTextField(
                         value = name,
                         onValueChange = { name = it },
@@ -722,7 +734,8 @@ private fun ConfigTabContent(
                                     p2MaxPoint = p2MaxPoint.replace(',', '.').toDoubleOrNull() ?: exam.p2MaxPoint,
                                     p2Progressive = p2Progressive,
                                     p3Count = p3Count.toIntOrNull()?.coerceIn(0, 6) ?: exam.p3Count,
-                                    p3Point = p3Point.replace(',', '.').toDoubleOrNull() ?: exam.p3Point
+                                    p3Point = p3Point.replace(',', '.').toDoubleOrNull() ?: exam.p3Point,
+                                    templateId = selectedTemplate.id
                                 )
                             )
                         },

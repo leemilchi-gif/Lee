@@ -16,6 +16,7 @@ import com.example.data.ExportHelper
 import com.example.data.ScanResultEntity
 import com.example.data.SettingsStore
 import com.example.omr.OmrEngine
+import com.example.omr.SheetTemplateType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -91,6 +92,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { settingsStore.setSoundEnabled(enabled) }
     }
 
+    fun setDefaultTemplate(template: SheetTemplateType) {
+        viewModelScope.launch { settingsStore.setDefaultTemplateId(template.id) }
+    }
+
     // --- Exam CRUD ---
     fun createExam(
         name: String,
@@ -102,6 +107,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         p2Progressive: Boolean,
         p3Count: Int,
         p3Point: Double,
+        templateType: SheetTemplateType = SheetTemplateType.BGD_COLOR,
         onCreated: (Long) -> Unit = {}
     ) {
         viewModelScope.launch {
@@ -115,10 +121,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     p2MaxPoint = p2MaxPoint.coerceAtLeast(0.0),
                     p2Progressive = p2Progressive,
                     p3Count = p3Count.coerceIn(0, 6),
-                    p3Point = p3Point.coerceAtLeast(0.0)
+                    p3Point = p3Point.coerceAtLeast(0.0),
+                    templateId = templateType.id
                 )
             )
             settingsStore.setActiveExamId(id)
+            settingsStore.setDefaultTemplateId(templateType.id)
             _toastMessage.value = "Đã tạo bài thi \"$name\""
             onCreated(id)
         }
@@ -164,7 +172,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // --- Scanning & Grading ---
-    fun processBitmapForScan(examId: Long, bitmap: Bitmap, isKeyMode: Boolean) {
+    fun processBitmapForScan(
+        examId: Long,
+        bitmap: Bitmap,
+        isKeyMode: Boolean,
+        templateType: SheetTemplateType
+    ) {
         if (_scanState.value is ScanEventState.Processing) return
         _scanState.value = ScanEventState.Processing
 
@@ -176,7 +189,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     return@launch
                 }
                 val output = withContext(Dispatchers.Default) {
-                    OmrEngine.processSheet(bitmap)
+                    OmrEngine.processSheet(bitmap, templateType)
                 }
                 if (!output.success || output.data == null) {
                     _scanState.value = ScanEventState.Error(
@@ -197,7 +210,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun processImageUri(examId: Long, uri: Uri, isKeyMode: Boolean) {
+    fun processImageUri(
+        examId: Long,
+        uri: Uri,
+        isKeyMode: Boolean,
+        templateType: SheetTemplateType
+    ) {
         _scanState.value = ScanEventState.Processing
         viewModelScope.launch {
             val bitmap = withContext(Dispatchers.IO) {
@@ -215,7 +233,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
             _scanState.value = ScanEventState.Idle
-            processBitmapForScan(examId, bitmap, isKeyMode)
+            processBitmapForScan(examId, bitmap, isKeyMode, templateType)
         }
     }
 
@@ -266,11 +284,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun shareTemplatePdf() {
+    fun shareTemplateFile(template: SheetTemplateType) {
         viewModelScope.launch {
-            val res = ExportHelper.shareTemplatePdf(app)
+            val res = ExportHelper.shareTemplateFile(app, template)
             if (res.isFailure) {
-                _toastMessage.value = "Không thể mở file PDF mẫu"
+                _toastMessage.value = "Không thể mở file mẫu ${template.shortName}"
             }
         }
     }

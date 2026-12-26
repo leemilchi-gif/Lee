@@ -33,6 +33,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.AppSettings
+import com.example.omr.SheetTemplateType
+import com.example.ui.components.TemplateSelectorRow
 
 @Composable
 fun SettingsScreen(
@@ -40,6 +42,7 @@ fun SettingsScreen(
     onAutoCaptureChange: (Boolean) -> Unit,
     onVibrationChange: (Boolean) -> Unit,
     onSoundChange: (Boolean) -> Unit,
+    onDefaultTemplateChange: (SheetTemplateType) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier.fillMaxSize()) {
@@ -57,6 +60,27 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+            }
+
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = MaterialTheme.shapes.large
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "Mẫu giấy thi mặc định",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        TemplateSelectorRow(
+                            selected = SheetTemplateType.fromId(settings.defaultTemplateId),
+                            onSelect = onDefaultTemplateChange
+                        )
+                    }
+                }
             }
 
             item {
@@ -146,12 +170,12 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text(
-                                text = "LMCMarker v1.0",
+                                text = "LMCMarker v2.0",
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "Ứng dụng gọn nhẹ, xử lý ảnh hoàn toàn ngoại tuyến ngay trên điện thoại. Dành riêng cho Phiếu TLTN 2025 (mã đề 4 số đen trắng). Dữ liệu bài thi và kết quả chấm được lưu an toàn trên thiết bị.",
+                                text = "Ứng dụng gọn nhẹ, xử lý ảnh hoàn toàn ngoại tuyến ngay trên điện thoại. Hỗ trợ 3 mẫu phiếu trắc nghiệm 4 số (BGD Màu, BGD Đen trắng, QM 2025). Dữ liệu bài thi và kết quả chấm được lưu an toàn trên thiết bị.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

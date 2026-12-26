@@ -603,7 +603,7 @@ private fun ZoomableOverlayCard(bitmap: android.graphics.Bitmap) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(SheetTemplate.CANONICAL_WIDTH.toFloat() / SheetTemplate.CANONICAL_HEIGHT.toFloat())
+                    .aspectRatio((bitmap.width.toFloat() / bitmap.height.coerceAtLeast(1).toFloat()).coerceIn(0.4f, 2f))
                     .clip(MaterialTheme.shapes.medium)
                     .background(Color.White)
                     .pointerInput(Unit) {

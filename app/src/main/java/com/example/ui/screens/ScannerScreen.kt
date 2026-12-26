@@ -5,10 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.ImageFormat
 import android.graphics.Matrix
-import android.graphics.Rect
-import android.graphics.YuvImage
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Build
@@ -53,16 +50,21 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.outlined.CenterFocusStrong
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -79,6 +81,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,12 +101,13 @@ import com.example.data.AppSettings
 import com.example.data.JsonCodec
 import com.example.omr.OmrEngine
 import com.example.omr.ScoringEngine
+import com.example.omr.SheetTemplate
+import com.example.omr.SheetTemplateType
 import com.example.ui.ScanEventState
 import com.example.ui.theme.GradeCorrect
 import com.example.ui.theme.GradeWarning
 import com.example.ui.theme.GradeWrong
 import com.example.ui.theme.JetBrainsMonoFamily
-import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -112,10 +116,12 @@ fun ScannerScreen(
     examId: Long,
     examName: String,
     isKeyMode: Boolean,
+    initialTemplate: SheetTemplateType,
     settings: AppSettings,
     scanState: ScanEventState,
-    onBitmapCaptured: (Bitmap) -> Unit,
-    onPhotoPicked: (android.net.Uri) -> Unit,
+    onTemplateChange: (SheetTemplateType) -> Unit,
+    onBitmapCaptured: (Bitmap, SheetTemplateType) -> Unit,
+    onPhotoPicked: (android.net.Uri, SheetTemplateType) -> Unit,
     onOpenScanDetail: (Long) -> Unit,
     onKeyScanned: () -> Unit,
     onDismissResult: () -> Unit,
@@ -124,6 +130,15 @@ fun ScannerScreen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+
+    var activeTemplate by remember(initialTemplate) { mutableStateOf(initialTemplate) }
+    var showTemplateMenu by remember { mutableStateOf(false) }
+    var captureErrorMessage by remember { mutableStateOf<String?>(null) }
+
+    val latestTemplate by rememberUpdatedState(activeTemplate)
+    val latestAutoCapture by rememberUpdatedState(settings.autoCapture)
+    val latestScanState by rememberUpdatedState(scanState)
+    val latestOnBitmapCaptured by rememberUpdatedState(onBitmapCaptured)
 
     var hasCameraPermission by remember {
         mutableStateOf(
@@ -142,7 +157,8 @@ fun ScannerScreen(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            onPhotoPicked(uri)
+            captureErrorMessage = null
+            onPhotoPicked(uri, activeTemplate)
         }
     }
 
@@ -209,6 +225,7 @@ fun ScannerScreen(
 
                         val analysis = ImageAnalysis.Builder()
                             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                            .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                             .setTargetResolution(Size(720, 960))
                             .build()
 
@@ -218,29 +235,39 @@ fun ScannerScreen(
                                 return@setAnalyzer
                             }
                             try {
-                                val bmp = proxy.toBitmapFast()
-                                if (bmp != null) {
-                                    val corners = OmrEngine.detectCornersFast(bmp)
-                                    val mainExec = ContextCompat.getMainExecutor(ctx)
-                                    mainExec.execute {
-                                        detectedCorners = corners
-                                        if (corners != null && corners.confidence >= 0.78f &&
-                                            settings.autoCapture &&
-                                            scanState is ScanEventState.Idle
-                                        ) {
-                                            stableFrames++
-                                            val now = System.currentTimeMillis()
-                                            if (stableFrames >= 4 && now - lastAutoCaptureMs > 2600L) {
-                                                stableFrames = 0
-                                                lastAutoCaptureMs = now
-                                                capturePhoto(ctx, capture, onBitmapCaptured)
-                                            }
-                                        } else {
+                                val raw = proxy.toBitmap()
+                                val bmp = rotateBitmap(raw, proxy.imageInfo.rotationDegrees.toFloat())
+                                val templateSnapshot = latestTemplate
+                                val corners = OmrEngine.detectCornersFast(bmp, templateSnapshot)
+                                val mainExec = ContextCompat.getMainExecutor(ctx)
+                                mainExec.execute {
+                                    detectedCorners = corners
+                                    if (corners != null && corners.confidence >= 0.65f &&
+                                        latestAutoCapture &&
+                                        latestScanState is ScanEventState.Idle
+                                    ) {
+                                        stableFrames++
+                                        val now = System.currentTimeMillis()
+                                        if (stableFrames >= 3 && now - lastAutoCaptureMs > 2400L) {
                                             stableFrames = 0
+                                            lastAutoCaptureMs = now
+                                            captureErrorMessage = null
+                                            capturePhoto(
+                                                context = ctx,
+                                                imageCapture = capture,
+                                                onBitmap = { captured ->
+                                                    latestOnBitmapCaptured(captured, latestTemplate)
+                                                },
+                                                onError = { msg ->
+                                                    captureErrorMessage = msg
+                                                }
+                                            )
                                         }
+                                    } else {
+                                        stableFrames = 0
                                     }
-                                    bmp.recycle()
                                 }
+                                bmp.recycle()
                             } catch (_: Exception) {
                                 // Skip frame on transient error
                             } finally {
@@ -269,6 +296,7 @@ fun ScannerScreen(
             // Alignment Guide Overlay
             ScannerGuideOverlay(
                 detectedCorners = detectedCorners,
+                frameAspectRatio = SheetTemplate.specFor(activeTemplate).frameAspectRatio,
                 modifier = Modifier.fillMaxSize()
             )
         } else {
@@ -322,61 +350,137 @@ fun ScannerScreen(
             }
         }
 
-        // Top Control Bar
-        Row(
+        // Top Control Bar + Live Template Picker
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
                 .padding(horizontal = 12.dp, vertical = 8.dp)
                 .align(Alignment.TopCenter),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            FilledTonalIconButton(
-                onClick = onBack,
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = Color.Black.copy(alpha = 0.52f),
-                    contentColor = Color.White
-                ),
-                modifier = Modifier.testTag("scanner_back_button")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
-            }
-
-            Surface(
-                color = Color.Black.copy(alpha = 0.58f),
-                shape = RoundedCornerShape(999.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                FilledTonalIconButton(
+                    onClick = onBack,
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = Color.Black.copy(alpha = 0.52f),
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier.testTag("scanner_back_button")
                 ) {
-                    Text(
-                        text = if (isKeyMode) "Quét phiếu Đáp án" else "Chấm bài · $examName",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = Color.White,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = if (detectedCorners != null) "Đã khớp 4 góc — sẵn sàng" else "Đưa đủ 4 ô vuông đen vào khung",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (detectedCorners != null) Color(0xFF4ADE80) else Color.White.copy(alpha = 0.78f)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
+                }
+
+                Surface(
+                    color = Color.Black.copy(alpha = 0.58f),
+                    shape = RoundedCornerShape(999.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = if (isKeyMode) "Quét phiếu Đáp án" else "Chấm bài · $examName",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = if (detectedCorners != null) "Đã khớp 4 góc — sẵn sàng" else "Đưa đủ 4 ô vuông đen vào khung",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (detectedCorners != null) Color(0xFF4ADE80) else Color.White.copy(alpha = 0.78f)
+                        )
+                    }
+                }
+
+                FilledTonalIconButton(
+                    onClick = { torchEnabled = !torchEnabled },
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = if (torchEnabled) Color(0xFFFBBF24) else Color.Black.copy(alpha = 0.52f),
+                        contentColor = if (torchEnabled) Color.Black else Color.White
+                    ),
+                    modifier = Modifier.testTag("scanner_torch_button")
+                ) {
+                    Icon(
+                        if (torchEnabled) Icons.Filled.FlashOn else Icons.Filled.FlashOff,
+                        contentDescription = "Bật/tắt đèn flash"
                     )
                 }
             }
 
-            FilledTonalIconButton(
-                onClick = { torchEnabled = !torchEnabled },
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = if (torchEnabled) Color(0xFFFBBF24) else Color.Black.copy(alpha = 0.52f),
-                    contentColor = if (torchEnabled) Color.Black else Color.White
-                ),
-                modifier = Modifier.testTag("scanner_torch_button")
-            ) {
-                Icon(
-                    if (torchEnabled) Icons.Filled.FlashOn else Icons.Filled.FlashOff,
-                    contentDescription = "Bật/tắt đèn flash"
-                )
+            // Live 1-tap Sheet Template Selector
+            Box {
+                Surface(
+                    onClick = { showTemplateMenu = true },
+                    color = Color.Black.copy(alpha = 0.62f),
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("scanner_template_picker")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Description,
+                            contentDescription = null,
+                            tint = Color(0xFF5EEAD4),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Mẫu: ${activeTemplate.shortName}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White
+                        )
+                        Icon(
+                            imageVector = Icons.Filled.ArrowDropDown,
+                            contentDescription = "Chọn mẫu giấy thi",
+                            tint = Color.White
+                        )
+                    }
+                }
+
+                DropdownMenu(
+                    expanded = showTemplateMenu,
+                    onDismissRequest = { showTemplateMenu = false }
+                ) {
+                    SheetTemplateType.entries.forEach { tpl ->
+                        val selected = tpl == activeTemplate
+                        DropdownMenuItem(
+                            text = {
+                                Column {
+                                    Text(
+                                        text = tpl.displayName,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                    Text(
+                                        text = tpl.shortName,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            },
+                            trailingIcon = if (selected) {
+                                { Icon(Icons.Filled.Check, contentDescription = "Đang chọn", tint = MaterialTheme.colorScheme.primary) }
+                            } else null,
+                            onClick = {
+                                activeTemplate = tpl
+                                stableFrames = 0
+                                detectedCorners = null
+                                showTemplateMenu = false
+                                onTemplateChange(tpl)
+                            },
+                            modifier = Modifier.testTag("scanner_template_opt_${tpl.id}")
+                        )
+                    }
+                }
             }
         }
 
@@ -417,7 +521,8 @@ fun ScannerScreen(
                 .padding(horizontal = 20.dp, vertical = 18.dp)
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                if (scanState is ScanEventState.Error) {
+                val errorToShow = (scanState as? ScanEventState.Error)?.message ?: captureErrorMessage
+                if (errorToShow != null) {
                     Surface(
                         color = GradeWrong.copy(alpha = 0.92f),
                         shape = RoundedCornerShape(14.dp),
@@ -432,12 +537,17 @@ fun ScannerScreen(
                             Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = Color.White)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = scanState.message,
+                                text = errorToShow,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color.White,
                                 modifier = Modifier.weight(1f)
                             )
-                            IconButton(onClick = onDismissResult) {
+                            IconButton(
+                                onClick = {
+                                    captureErrorMessage = null
+                                    onDismissResult()
+                                }
+                            ) {
                                 Text("OK", color = Color.White, fontWeight = FontWeight.Bold)
                             }
                         }
@@ -474,10 +584,16 @@ fun ScannerScreen(
                     // Shutter Button
                     Surface(
                         onClick = {
+                            captureErrorMessage = null
                             onDismissResult()
                             val cap = imageCaptureRef
                             if (hasCameraPermission && cap != null) {
-                                capturePhoto(context, cap, onBitmapCaptured)
+                                capturePhoto(
+                                    context = context,
+                                    imageCapture = cap,
+                                    onBitmap = { bmp -> onBitmapCaptured(bmp, activeTemplate) },
+                                    onError = { msg -> captureErrorMessage = msg }
+                                )
                             } else {
                                 photoPickerLauncher.launch(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -647,15 +763,17 @@ fun ScannerScreen(
 @Composable
 private fun ScannerGuideOverlay(
     detectedCorners: OmrEngine.DetectedCorners?,
+    frameAspectRatio: Float,
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier) {
+        val ratio = frameAspectRatio.coerceIn(1.25f, 1.65f)
         val marginX = size.width * 0.08f
         val guideW = size.width - marginX * 2f
-        val guideH = (guideW * 1.44f).coerceAtMost(size.height * 0.72f)
-        val finalW = guideH / 1.44f
+        val guideH = (guideW * ratio).coerceAtMost(size.height * 0.68f)
+        val finalW = guideH / ratio
         val left = (size.width - finalW) / 2f
-        val top = (size.height - guideH) / 2f - size.height * 0.02f
+        val top = (size.height - guideH) / 2f + size.height * 0.01f
         val right = left + finalW
         val bottom = top + guideH
         val cornerLen = finalW * 0.10f
@@ -702,20 +820,27 @@ private fun ScannerGuideOverlay(
 private fun capturePhoto(
     context: Context,
     imageCapture: ImageCapture,
-    onBitmap: (Bitmap) -> Unit
+    onBitmap: (Bitmap) -> Unit,
+    onError: (String) -> Unit
 ) {
     imageCapture.takePicture(
         ContextCompat.getMainExecutor(context),
         object : ImageCapture.OnImageCapturedCallback() {
             override fun onCaptureSuccess(image: ImageProxy) {
                 try {
-                    val buffer = image.planes[0].buffer
-                    val bytes = ByteArray(buffer.remaining())
-                    buffer.get(bytes)
-                    val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    val decoded = try {
+                        val buffer = image.planes[0].buffer
+                        val bytes = ByteArray(buffer.remaining())
+                        buffer.get(bytes)
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    } catch (_: Exception) {
+                        null
+                    }
                     if (decoded != null) {
                         val rotated = rotateBitmap(decoded, image.imageInfo.rotationDegrees.toFloat())
                         onBitmap(rotated)
+                    } else {
+                        onError("Không đọc được ảnh chụp từ camera. Vui lòng thử lại.")
                     }
                 } finally {
                     image.close()
@@ -723,30 +848,10 @@ private fun capturePhoto(
             }
 
             override fun onError(exception: ImageCaptureException) {
-                // Keep UI idle on transient camera capture error
+                onError("Không thể chụp ảnh: ${exception.message ?: "lỗi camera"}")
             }
         }
     )
-}
-
-private fun ImageProxy.toBitmapFast(): Bitmap? {
-    if (format != ImageFormat.YUV_420_888) return null
-    val yBuffer = planes[0].buffer
-    val uBuffer = planes[1].buffer
-    val vBuffer = planes[2].buffer
-    val ySize = yBuffer.remaining()
-    val uSize = uBuffer.remaining()
-    val vSize = vBuffer.remaining()
-    val nv21 = ByteArray(ySize + uSize + vSize)
-    yBuffer.get(nv21, 0, ySize)
-    vBuffer.get(nv21, ySize, vSize)
-    uBuffer.get(nv21, ySize + vSize, uSize)
-    val yuv = YuvImage(nv21, ImageFormat.NV21, width, height, null)
-    val out = ByteArrayOutputStream()
-    yuv.compressToJpeg(Rect(0, 0, width, height), 72, out)
-    val bytes = out.toByteArray()
-    val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
-    return rotateBitmap(bmp, imageInfo.rotationDegrees.toFloat())
 }
 
 private fun rotateBitmap(source: Bitmap, degrees: Float): Bitmap {

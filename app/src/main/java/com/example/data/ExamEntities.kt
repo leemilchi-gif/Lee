@@ -18,8 +18,12 @@ data class ExamEntity(
     val p2Progressive: Boolean = true,
     val p3Count: Int = 6,
     val p3Point: Double = 0.5,
+    val templateId: String = com.example.omr.SheetTemplateType.BGD_COLOR.id,
     val createdAt: Long = System.currentTimeMillis()
 ) {
+    fun getTemplateType(): com.example.omr.SheetTemplateType =
+        com.example.omr.SheetTemplateType.fromId(templateId)
+
     fun toScoringConfig(): ScoringEngine.ExamConfig = ScoringEngine.ExamConfig(
         p1Count = p1Count,
         p1Point = p1Point,

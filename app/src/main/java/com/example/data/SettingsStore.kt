@@ -6,7 +6,9 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.omr.SheetTemplateType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -16,7 +18,8 @@ data class AppSettings(
     val autoCapture: Boolean = true,
     val vibrationEnabled: Boolean = true,
     val soundEnabled: Boolean = true,
-    val activeExamId: Long = -1L
+    val activeExamId: Long = -1L,
+    val defaultTemplateId: String = SheetTemplateType.BGD_COLOR.id
 )
 
 class SettingsStore(private val context: Context) {
@@ -25,6 +28,7 @@ class SettingsStore(private val context: Context) {
         val VIBRATION_ENABLED = booleanPreferencesKey("vibration_enabled")
         val SOUND_ENABLED = booleanPreferencesKey("sound_enabled")
         val ACTIVE_EXAM_ID = longPreferencesKey("active_exam_id")
+        val DEFAULT_TEMPLATE_ID = stringPreferencesKey("default_template_id")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -32,7 +36,8 @@ class SettingsStore(private val context: Context) {
             autoCapture = prefs[Keys.AUTO_CAPTURE] ?: true,
             vibrationEnabled = prefs[Keys.VIBRATION_ENABLED] ?: true,
             soundEnabled = prefs[Keys.SOUND_ENABLED] ?: true,
-            activeExamId = prefs[Keys.ACTIVE_EXAM_ID] ?: -1L
+            activeExamId = prefs[Keys.ACTIVE_EXAM_ID] ?: -1L,
+            defaultTemplateId = prefs[Keys.DEFAULT_TEMPLATE_ID] ?: SheetTemplateType.BGD_COLOR.id
         )
     }
 
@@ -50,5 +55,9 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setActiveExamId(examId: Long) {
         context.settingsDataStore.edit { it[Keys.ACTIVE_EXAM_ID] = examId }
+    }
+
+    suspend fun setDefaultTemplateId(templateId: String) {
+        context.settingsDataStore.edit { it[Keys.DEFAULT_TEMPLATE_ID] = templateId }
     }
 }

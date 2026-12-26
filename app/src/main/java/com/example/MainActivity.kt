@@ -47,6 +47,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.data.AnswerKeyEntity
 import com.example.data.ExamEntity
+import com.example.omr.SheetTemplateType
 import com.example.ui.MainViewModel
 import com.example.ui.screens.AnswerKeyEditorScreen
 import com.example.ui.screens.ExamDetailScreen
@@ -119,6 +120,7 @@ private fun LmcMarkerApp(vm: MainViewModel = viewModel()) {
         }
     }
 
+    val defaultTemplate = SheetTemplateType.fromId(settings.defaultTemplateId)
     val isTopLevel = currentRoute in setOf(Routes.HOME, Routes.TEMPLATE, Routes.SETTINGS)
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -198,6 +200,7 @@ private fun LmcMarkerApp(vm: MainViewModel = viewModel()) {
                         composable(Routes.HOME) {
                             HomeScreen(
                                 summaries = summaries,
+                                defaultTemplate = defaultTemplate,
                                 onOpenExam = { id -> navController.navigate(Routes.examDetail(id)) },
                                 onQuickScan = { id ->
                                     vm.resetScanState()
@@ -210,9 +213,9 @@ private fun LmcMarkerApp(vm: MainViewModel = viewModel()) {
                                         restoreState = true
                                     }
                                 },
-                                onCreateExam = { name, subject, p1C, p1P, p2C, p2M, p2Prog, p3C, p3P ->
+                                onCreateExam = { name, subject, p1C, p1P, p2C, p2M, p2Prog, p3C, p3P, tpl ->
                                     vm.createExam(
-                                        name, subject, p1C, p1P, p2C, p2M, p2Prog, p3C, p3P
+                                        name, subject, p1C, p1P, p2C, p2M, p2Prog, p3C, p3P, tpl
                                     ) { newId ->
                                         navController.navigate(Routes.examDetail(newId))
                                     }
@@ -222,7 +225,9 @@ private fun LmcMarkerApp(vm: MainViewModel = viewModel()) {
 
                         composable(Routes.TEMPLATE) {
                             TemplateScreen(
-                                onSharePdf = { vm.shareTemplatePdf() }
+                                defaultTemplate = defaultTemplate,
+                                onSetDefaultTemplate = vm::setDefaultTemplate,
+                                onShareTemplate = vm::shareTemplateFile
                             )
                         }
 
@@ -231,7 +236,8 @@ private fun LmcMarkerApp(vm: MainViewModel = viewModel()) {
                                 settings = settings,
                                 onAutoCaptureChange = vm::setAutoCapture,
                                 onVibrationChange = vm::setVibrationEnabled,
-                                onSoundChange = vm::setSoundEnabled
+                                onSoundChange = vm::setSoundEnabled,
+                                onDefaultTemplateChange = vm::setDefaultTemplate
                             )
                         }
 
@@ -331,13 +337,20 @@ private fun LmcMarkerApp(vm: MainViewModel = viewModel()) {
                                 examId = examId,
                                 examName = exam?.name ?: "Bài thi",
                                 isKeyMode = keyMode,
+                                initialTemplate = exam?.getTemplateType() ?: defaultTemplate,
                                 settings = settings,
                                 scanState = scanState,
-                                onBitmapCaptured = { bmp ->
-                                    vm.processBitmapForScan(examId, bmp, isKeyMode = keyMode)
+                                onTemplateChange = { tpl ->
+                                    val current = exam
+                                    if (current != null && current.templateId != tpl.id) {
+                                        vm.updateExam(current.copy(templateId = tpl.id))
+                                    }
                                 },
-                                onPhotoPicked = { uri ->
-                                    vm.processImageUri(examId, uri, isKeyMode = keyMode)
+                                onBitmapCaptured = { bmp, tpl ->
+                                    vm.processBitmapForScan(examId, bmp, isKeyMode = keyMode, templateType = tpl)
+                                },
+                                onPhotoPicked = { uri, tpl ->
+                                    vm.processImageUri(examId, uri, isKeyMode = keyMode, templateType = tpl)
                                 },
                                 onOpenScanDetail = { scanId ->
                                     vm.resetScanState()

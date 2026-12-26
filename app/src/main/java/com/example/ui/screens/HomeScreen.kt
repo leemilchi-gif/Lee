@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.ExamSummary
 import com.example.omr.ScoringEngine
+import com.example.omr.SheetTemplateType
 import com.example.ui.components.CreateExamDialog
 import com.example.ui.components.EXAM_2025_PRESETS
 import com.example.ui.components.ExamPreset
@@ -74,6 +75,7 @@ import com.example.ui.theme.TealPrimary
 @Composable
 fun HomeScreen(
     summaries: List<ExamSummary>,
+    defaultTemplate: SheetTemplateType,
     onOpenExam: (Long) -> Unit,
     onQuickScan: (Long) -> Unit,
     onOpenTemplate: () -> Unit,
@@ -86,7 +88,8 @@ fun HomeScreen(
         p2MaxPoint: Double,
         p2Progressive: Boolean,
         p3Count: Int,
-        p3Point: Double
+        p3Point: Double,
+        templateType: SheetTemplateType
     ) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -149,7 +152,7 @@ fun HomeScreen(
                                         color = Color.White
                                     )
                                     Text(
-                                        text = "Phiếu TLTN 2025 · Mã đề 4 số",
+                                        text = "3 mẫu phiếu 2025 · Mã đề 4 số",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = Color.White.copy(alpha = 0.85f)
                                     )
@@ -215,8 +218,8 @@ fun HomeScreen(
                                     .clickable { onOpenTemplate() }
                             ) {
                                 Image(
-                                    painter = painterResource(id = R.drawable.sheet_template_preview),
-                                    contentDescription = "Mẫu phiếu trả lời trắc nghiệm 2025",
+                                    painter = painterResource(id = defaultTemplate.previewDrawableRes),
+                                    contentDescription = defaultTemplate.displayName,
                                     contentScale = ContentScale.Crop,
                                     alignment = Alignment.TopCenter,
                                     modifier = Modifier.fillMaxSize()
@@ -229,7 +232,7 @@ fun HomeScreen(
                                         .padding(10.dp)
                                 ) {
                                     Text(
-                                        text = "Chạm xem mẫu chuẩn",
+                                        text = "Xem 3 mẫu chuẩn",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color.White,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
@@ -244,7 +247,7 @@ fun HomeScreen(
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = "Tạo bài thi theo đúng mẫu Phiếu TLTN 2025 (mã đề 4 số đen trắng) để nhập đáp án và quét chấm tức thì.",
+                                text = "Hỗ trợ 3 mẫu phiếu 4 số: BGD Màu, BGD Đen trắng và QM 2025 (CV 1239). Tạo bài thi để bắt đầu quét chấm tức thì.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -340,10 +343,11 @@ fun HomeScreen(
     if (showCreateDialog) {
         CreateExamDialog(
             initialPreset = selectedPreset,
+            initialTemplate = defaultTemplate,
             onDismiss = { showCreateDialog = false },
-            onCreate = { name, subject, p1C, p1P, p2C, p2M, p2Prog, p3C, p3P ->
+            onCreate = { name, subject, p1C, p1P, p2C, p2M, p2Prog, p3C, p3P, tpl ->
                 showCreateDialog = false
-                onCreateExam(name, subject, p1C, p1P, p2C, p2M, p2Prog, p3C, p3P)
+                onCreateExam(name, subject, p1C, p1P, p2C, p2M, p2Prog, p3C, p3P, tpl)
             }
         )
     }
@@ -410,16 +414,29 @@ private fun ExamSummaryCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text(
-                            text = exam.subject,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = exam.subject,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = exam.getTemplateType().shortName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(

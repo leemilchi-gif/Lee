@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Print
@@ -28,6 +29,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,15 +50,19 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.R
+import com.example.omr.SheetTemplateType
+import com.example.ui.components.TemplateSelectorRow
 
 @Composable
 fun TemplateScreen(
-    onSharePdf: () -> Unit,
+    defaultTemplate: SheetTemplateType,
+    onSetDefaultTemplate: (SheetTemplateType) -> Unit,
+    onShareTemplate: (SheetTemplateType) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
+    var viewingTemplate by remember(defaultTemplate) { mutableStateOf(defaultTemplate) }
+    var scale by remember(viewingTemplate) { mutableFloatStateOf(1f) }
+    var offset by remember(viewingTemplate) { mutableStateOf(Offset.Zero) }
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
@@ -70,17 +76,24 @@ fun TemplateScreen(
             item {
                 Column {
                     Text(
-                        text = "Mẫu phiếu chuẩn",
+                        text = "Chọn mẫu giấy thi",
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Phiếu trả lời trắc nghiệm 2025 · Mã đề 4 số đen trắng. LMCMarker được cân chỉnh chính xác cho riêng mẫu giấy này.",
+                        text = "Hỗ trợ 3 mẫu phiếu 4 số đã được cân chỉnh chính xác. Chạm chọn mẫu bên dưới để xem trước, đặt mặc định hoặc in/chia sẻ.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
+
+            item {
+                TemplateSelectorRow(
+                    selected = viewingTemplate,
+                    onSelect = { viewingTemplate = it }
+                )
             }
 
             item {
@@ -91,13 +104,26 @@ fun TemplateScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
+                        Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
+                            Text(
+                                text = viewingTemplate.displayName,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = viewingTemplate.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .aspectRatio(0.688f)
+                                .aspectRatio(0.707f)
                                 .clip(MaterialTheme.shapes.medium)
                                 .background(Color.White)
-                                .pointerInput(Unit) {
+                                .pointerInput(viewingTemplate) {
                                     detectTransformGestures { _, pan, zoom, _ ->
                                         val nextScale = (scale * zoom).coerceIn(1f, 3.5f)
                                         scale = nextScale
@@ -113,8 +139,8 @@ fun TemplateScreen(
                                 }
                         ) {
                             Image(
-                                painter = painterResource(id = R.drawable.sheet_template_preview),
-                                contentDescription = "Xem trước Phiếu TLTN 2025 mã đề 4 số",
+                                painter = painterResource(id = viewingTemplate.previewDrawableRes),
+                                contentDescription = viewingTemplate.displayName,
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -154,16 +180,35 @@ fun TemplateScreen(
 
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        Button(
-                            onClick = onSharePdf,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                                .testTag("share_template_pdf_button")
-                        ) {
-                            Icon(Icons.Filled.Share, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Chia sẻ / In file PDF mẫu")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val isDefault = viewingTemplate == defaultTemplate
+                            OutlinedButton(
+                                enabled = !isDefault,
+                                onClick = { onSetDefaultTemplate(viewingTemplate) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("set_default_template_button")
+                            ) {
+                                if (isDefault) {
+                                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Mặc định")
+                                } else {
+                                    Text("Đặt mặc định")
+                                }
+                            }
+                            Button(
+                                onClick = { onShareTemplate(viewingTemplate) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("share_template_pdf_button")
+                            ) {
+                                Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Chia sẻ / In")
+                            }
                         }
                     }
                 }
@@ -187,14 +232,14 @@ fun TemplateScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Lưu ý in ấn & quét chuẩn xác",
+                                text = "Lưu ý quét chuẩn xác trên cả 3 mẫu",
                                 style = MaterialTheme.typography.titleSmall
                             )
                         }
-                        TemplateTipRow("In khổ A4 tỉ lệ 100% (không co giãn 'Fit to page' lệch góc), giấy trắng đen rõ nét.")
-                        TemplateTipRow("Giữ đủ 4 ô vuông đen ở 4 góc phiếu nằm trong khung hình camera, không bị tay hay vật che khuất.")
-                        TemplateTipRow("Khuyên dùng bút chì 2B hoặc bút mực đen tô kín, đậm tròn ô trả lời.")
-                        TemplateTipRow("Cấu trúc hỗ trợ: SBD 8 số · Mã đề 4 số · Phần I (40 câu) · Phần II (8 câu Đ/S) · Phần III (6 câu trả lời ngắn).")
+                        TemplateTipRow("In khổ A4 tỉ lệ 100% (không co giãn 'Fit to page' lệch góc) để 4 ô vuông đen rõ nét.")
+                        TemplateTipRow("Giữ đủ 4 ô vuông đen ở 4 góc phiếu nằm trong khung hình camera, không bị tay che.")
+                        TemplateTipRow("Với mẫu màu (BGD Màu & QM 2025), ứng dụng tự động lọc nền hồng bằng kênh màu đỏ để đọc nét chì siêu nhạy.")
+                        TemplateTipRow("Có thể chuyển mẫu ngay trong màn hình Camera nếu bạn chấm lẫn nhiều xấp phiếu khác nhau.")
                     }
                 }
             }

@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.omr.ScoringEngine
+import com.example.omr.SheetTemplateType
 
 data class ExamPreset(
     val label: String,
@@ -56,6 +57,7 @@ val EXAM_2025_PRESETS = listOf(
 @Composable
 fun CreateExamDialog(
     initialPreset: ExamPreset? = null,
+    initialTemplate: SheetTemplateType = SheetTemplateType.BGD_COLOR,
     onDismiss: () -> Unit,
     onCreate: (
         name: String,
@@ -66,11 +68,13 @@ fun CreateExamDialog(
         p2MaxPoint: Double,
         p2Progressive: Boolean,
         p3Count: Int,
-        p3Point: Double
+        p3Point: Double,
+        templateType: SheetTemplateType
     ) -> Unit
 ) {
     var name by remember { mutableStateOf(initialPreset?.let { "Kiểm tra ${it.subject}" } ?: "") }
     var subject by remember { mutableStateOf(initialPreset?.subject ?: "Toán") }
+    var selectedTemplate by remember { mutableStateOf(initialTemplate) }
     var p1Count by remember { mutableStateOf((initialPreset?.p1Count ?: 12).toString()) }
     var p1Point by remember { mutableStateOf((initialPreset?.p1Point ?: 0.25).toString()) }
     var p2Count by remember { mutableStateOf((initialPreset?.p2Count ?: 4).toString()) }
@@ -105,6 +109,16 @@ fun CreateExamDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                Text(
+                    text = "Chọn mẫu giấy thi",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TemplateSelectorRow(
+                    selected = selectedTemplate,
+                    onSelect = { selectedTemplate = it }
+                )
+
                 Text(
                     text = "Chọn nhanh cấu trúc 2025",
                     style = MaterialTheme.typography.labelMedium,
@@ -260,7 +274,8 @@ fun CreateExamDialog(
                         p2MaxPoint.replace(',', '.').toDoubleOrNull() ?: 1.0,
                         p2Progressive,
                         p3Count.toIntOrNull()?.coerceIn(0, 6) ?: 6,
-                        p3Point.replace(',', '.').toDoubleOrNull() ?: 0.5
+                        p3Point.replace(',', '.').toDoubleOrNull() ?: 0.5,
+                        selectedTemplate
                     )
                 },
                 modifier = Modifier.testTag("confirm_create_exam_button")
